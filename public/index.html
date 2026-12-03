@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>VibeCheck</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>VibeCheck</h1>
+    <p>A local security check for your app</p>
+  </header>
+
+  <main>
+    <form id="scan-form">
+      <div class="field">
+        <label for="folder">Project folder</label>
+        <input id="folder" name="folder" autocomplete="off" spellcheck="false" placeholder="demo-vulnerable-app" aria-describedby="folder-hint">
+        <p class="hint" id="folder-hint">Optional: add for a deeper scan.</p>
+      </div>
+      <div class="field">
+        <label for="url">URL</label>
+        <input id="url" name="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:3000" aria-describedby="url-hint">
+        <p class="hint" id="url-hint">The app must be running. Only scan sites you own.</p>
+      </div>
+      <button class="primary" id="scan-button">Scan</button>
+    </form>
+
+    <p id="status" role="status"></p>
+
+    <div id="results" hidden>
+      <section class="summary" aria-label="Score">
+        <p class="grade" id="grade"></p>
+        <div>
+          <p class="badge" id="badge"></p>
+          <p class="score"><strong id="score"></strong> out of 100</p>
+          <p class="counts" id="counts"></p>
+        </div>
+      </section>
+      <p id="scope" hidden>Checked what the browser can see. Backend code isn't visible from a URL. Add the folder path to scan it.</p>
+      <ul id="notes" hidden></ul>
+
+      <div role="tablist" aria-label="Results">
+        <button role="tab" id="tab-findings" aria-controls="panel-findings" aria-selected="true">Findings</button>
+        <button role="tab" id="tab-protect" aria-controls="panel-protect" aria-selected="false" tabindex="-1">Protect</button>
+      </div>
+
+      <div role="tabpanel" id="panel-findings" aria-labelledby="tab-findings">
+        <div id="list"></div>
+        <aside id="actions">
+          <section id="ai" hidden>
+            <h2>Explain with AI</h2>
+            <p>Get a fix plan in priority order. This sends finding types, file paths and masked code lines to Google Gemini.</p>
+            <button id="explain">Explain with AI</button>
+            <p id="ai-status" role="status"></p>
+          </section>
+          <section>
+            <h2>Fix with Claude</h2>
+            <p>Paste this into Claude Code, opened in your project folder.</p>
+            <textarea id="prompt" readonly rows="10" aria-label="Prompt for Claude"></textarea>
+            <button data-copy="prompt">Copy prompt</button>
+          </section>
+        </aside>
+      </div>
+
+      <div role="tabpanel" id="panel-protect" aria-labelledby="tab-protect" hidden>
+        <p id="detected" hidden></p>
+        <p>These snippets set every security header the URL scan looks for. The Content-Security-Policy blocks scripts from other sites, so if something stops loading, add its address to the matching line.</p>
+
+        <section class="code" data-framework="Express">
+          <div><h2>Express</h2><button data-copy="express">Copy</button></div>
+          <p>Put this before your routes.</p>
+          <pre id="express" tabindex="0">app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline' https:",
+      "img-src 'self' data: https:",
+      "font-src 'self' data: https:",
+      "connect-src 'self' https: wss:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Strict-Transport-Security': 'max-age=31536000',
+  });
+  next();
+});</pre>
+        </section>
+
+        <section class="code" data-framework="Next.js">
+          <div><h2>Next.js</h2><button data-copy="next">Copy</button></div>
+          <p>Merge this into <code>next.config.js</code>. In <code>next.config.mjs</code> or <code>.ts</code>, replace <code>module.exports =</code> with <code>export default</code>.</p>
+          <pre id="next" tabindex="0">const isDev = process.env.NODE_ENV === 'development';
+
+const csp = [
+  "default-src 'self'",
+  // Next.js needs inline scripts, and eval while developing.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline' https:",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https:",
+  "connect-src 'self' https: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+module.exports = {
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: '/(.*)',
+      headers: [
+        { key: 'Content-Security-Policy', value: csp },
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+      ],
+    }];
+  },
+};</pre>
+        </section>
+
+        <section class="code" data-framework="Vite">
+          <div><h2>Vite, on your computer</h2><button data-copy="vite">Copy</button></div>
+          <p>Merge this into <code>vite.config.js</code>. It covers <code>vite dev</code> and <code>vite preview</code>. The dev server gets no Content-Security-Policy because it would break live reload.</p>
+          <pre id="vite" tabindex="0">import { defineConfig } from 'vite';
+
+const headers = {
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
+export default defineConfig({
+  // Keep your existing plugins here.
+  server: { headers },
+  preview: { headers: { ...headers, 'Content-Security-Policy': csp } },
+});</pre>
+        </section>
+
+        <section class="code" data-framework="Vite">
+          <div><h2>Vite, live on Netlify or Cloudflare Pages</h2><button data-copy="vite-live">Copy</button></div>
+          <p>Vite's own settings do not reach your live site, so your host has to send the headers. Save this as <code>public/_headers</code>.</p>
+          <pre id="vite-live" tabindex="0">/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000</pre>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

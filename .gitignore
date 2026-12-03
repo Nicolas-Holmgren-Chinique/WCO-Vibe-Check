@@ -1,0 +1,5 @@
+.env
+node_modules
+
+# The demo's .env only holds fake keys and has to ship with the repo.
+!demo-vulnerable-app/.env
